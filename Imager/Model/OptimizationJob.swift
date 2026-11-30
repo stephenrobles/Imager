@@ -28,6 +28,8 @@ final class OptimizationJob: Identifiable {
     }
 
     let id = UUID()
+    /// The path of the file as it was dropped; never changes.
+    let sourcePath: String
     private(set) var url: URL
     private(set) var displayName: String
     private(set) var kind: ImageKind?
@@ -43,7 +45,8 @@ final class OptimizationJob: Identifiable {
     private(set) var lossyUsed = false
     /// True from start until the pipeline (and the save) has finished.
     private(set) var isBusy = false
-    /// Where the file was before a conversion gave it a new name.
+    /// The file that was dropped, once the row points at a file Imager wrote instead: a converted
+    /// file, or an optimized copy made because the original is being kept.
     private(set) var originalURL: URL?
 
     @ObservationIgnored private var task: Task<Void, Never>?
@@ -54,6 +57,7 @@ final class OptimizationJob: Identifiable {
 
     init(url: URL) {
         self.url = url
+        sourcePath = url.path
         displayName = FileManager.default.displayName(atPath: url.path)
     }
 
@@ -192,9 +196,21 @@ final class OptimizationJob: Identifiable {
             status = .converting(settings.convertFormat.title)
             do {
                 if let converted = try await Self.convert(url: url, settings: settings) {
-                    let outcome = try await Self.place(original: url, converted: converted, settings: settings)
-                    originalURL = url
-                    url = outcome.url
+                    // With the original kept, the converted file never takes the original's own name.
+                    let destination = queue.reserveDestination(nextTo: url, fileExtension: settings.convertFormat.fileExtension,
+                                                               allowOriginalPath: !settings.keepOriginalWhenConverting)
+                    let outcome: FileSaver.Outcome
+                    do {
+                        outcome = try await Self.place(original: url, converted: converted, destination: destination, settings: settings)
+                    } catch {
+                        queue.releaseDestination(destination)
+                        throw error
+                    }
+                    if outcome.url.path != url.path {
+                        originalURL = url
+                        url = outcome.url
+                        queue.jobDidMove(self, to: url)
+                    }
                     displayName = FileManager.default.displayName(atPath: url.path)
                     if let trashed = outcome.revertURL, revertURL == nil {
                         revertURL = trashed
@@ -297,8 +313,26 @@ final class OptimizationJob: Identifiable {
         // Save whatever is smallest, even after a stop or a tool failure.
         if let best, best.size < (savedSize ?? originalSize ?? Int.max) {
             do {
-                let outcome = try await Self.save(url: url, best: best, settings: settings)
+                let outcome: FileSaver.Outcome
+                if originalURL != nil {
+                    // The row already points at a file Imager wrote; shrink that file in place.
+                    outcome = try await Self.overwrite(url: url, best: best)
+                } else if settings.keepOriginalWhenConverting {
+                    // Keeping the original: the result is saved beside it as "<name> optimized".
+                    let destination = queue.reserveDestination(nextTo: url, suffix: " optimized", fileExtension: url.pathExtension, allowOriginalPath: false)
+                    do {
+                        outcome = try await Self.saveCopy(original: url, best: best, destination: destination, settings: settings)
+                    } catch {
+                        queue.releaseDestination(destination)
+                        throw error
+                    }
+                    originalURL = url
+                    queue.jobDidMove(self, to: outcome.url)
+                } else {
+                    outcome = try await Self.save(url: url, best: best, settings: settings)
+                }
                 url = outcome.url
+                displayName = FileManager.default.displayName(atPath: url.path)
                 if revertURL == nil, let trashed = outcome.revertURL {
                     revertURL = trashed
                     revertSize = savedSize ?? originalSize
@@ -469,9 +503,19 @@ final class OptimizationJob: Identifiable {
     }
 
     @concurrent
-    private static func place(original: URL, converted: TempFile, settings: SettingsSnapshot) async throws -> FileSaver.Outcome {
-        try FileSaver.placeConverted(original: original, converted: converted, fileExtension: settings.convertFormat.fileExtension,
+    private static func place(original: URL, converted: TempFile, destination: URL, settings: SettingsSnapshot) async throws -> FileSaver.Outcome {
+        try FileSaver.placeConverted(original: original, converted: converted, destination: destination,
                                      keepOriginal: settings.keepOriginalWhenConverting, preserveDates: settings.preserveDates)
+    }
+
+    @concurrent
+    private static func saveCopy(original: URL, best: TempFile, destination: URL, settings: SettingsSnapshot) async throws -> FileSaver.Outcome {
+        try FileSaver.writeCopy(of: original, optimized: best, destination: destination, preserveDates: settings.preserveDates)
+    }
+
+    @concurrent
+    private static func overwrite(url: URL, best: TempFile) async throws -> FileSaver.Outcome {
+        try FileSaver.overwriteOwnFile(url, with: best)
     }
 
     @concurrent

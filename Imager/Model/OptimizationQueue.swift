@@ -17,6 +17,9 @@ final class OptimizationQueue {
     @ObservationIgnored let scheduler = CPUScheduler(limit: ProcessInfo.processInfo.activeProcessorCount)
     @ObservationIgnored let cache = ResultsCache()
     @ObservationIgnored private var jobsByPath: [String: OptimizationJob] = [:]
+    /// Files Imager wrote itself (converted files, optimized copies), and names reserved for ones
+    /// about to be written. A folder scan must not pick these up as new images.
+    @ObservationIgnored private var producedPaths: Set<String> = []
     @ObservationIgnored private var wasBusy = false
 
     private init() {}
@@ -46,9 +49,12 @@ final class OptimizationQueue {
         addFiles(files)
     }
 
-    private func addFiles(_ urls: [URL]) {
+    /// - Parameter fromScan: the files came from walking a dropped folder, which can run into
+    ///   files Imager is writing into that same folder; those are skipped.
+    private func addFiles(_ urls: [URL], fromScan: Bool = false) {
         var added: [OptimizationJob] = []
         for url in urls {
+            if fromScan, producedPaths.contains(url.path) { continue }
             if let existing = jobsByPath[url.path] {
                 // Dropping a file again re-runs it.
                 if !existing.isBusy { existing.start(queue: self) }
@@ -68,7 +74,7 @@ final class OptimizationQueue {
         let converting = AppSettings.shared.convertFormat != .keep
         Task {
             for await batch in Self.imageBatches(in: folder, converting: converting) {
-                addFiles(batch)
+                addFiles(batch, fromScan: true)
             }
             pendingFolderScans -= 1
             checkFinished()
@@ -100,6 +106,40 @@ final class OptimizationQueue {
             }
             continuation.onTermination = { _ in task.cancel() }
         }
+    }
+
+    // MARK: - Files Imager writes
+
+    /// Picks a free name next to `original` for a file Imager is about to write: the original's
+    /// name plus `suffix`, with the given extension, numbered if that is taken. Runs on the main
+    /// actor so two jobs working in one folder can never be handed the same name.
+    /// - Parameter allowOriginalPath: the result may be the original's own path (an in-place
+    ///   replacement). Never set when the original is being kept.
+    func reserveDestination(nextTo original: URL, suffix: String = "", fileExtension: String, allowOriginalPath: Bool) -> URL {
+        let folder = original.deletingLastPathComponent()
+        let base = original.deletingPathExtension().lastPathComponent + suffix
+        func isFree(_ url: URL) -> Bool {
+            if url.path == original.path { return allowOriginalPath }
+            return !producedPaths.contains(url.path) && !FileManager.default.fileExists(atPath: url.path)
+        }
+        var destination = folder.appending(path: "\(base).\(fileExtension)")
+        var counter = 2
+        while !isFree(destination) {
+            destination = folder.appending(path: "\(base) \(counter).\(fileExtension)")
+            counter += 1
+        }
+        if destination.path != original.path { producedPaths.insert(destination.path) }
+        return destination
+    }
+
+    /// A reserved name that ended up unused (the write failed).
+    func releaseDestination(_ url: URL) {
+        producedPaths.remove(url.path)
+    }
+
+    /// The job now points at a file Imager wrote; dropping that file again re-runs the same row.
+    func jobDidMove(_ job: OptimizationJob, to url: URL) {
+        jobsByPath[url.path] = job
     }
 
     func openPanel() {
@@ -157,7 +197,16 @@ final class OptimizationQueue {
     func revert(_ ids: Set<OptimizationJob.ID>) {
         var failed = false
         for job in jobs where ids.contains(job.id) {
-            if !job.revert() { failed = true }
+            let written = job.originalURL == nil ? nil : job.url
+            if job.revert() {
+                // A converted file is gone after a revert; its name is free again.
+                if let written {
+                    producedPaths.remove(written.path)
+                    jobsByPath[written.path] = nil
+                }
+            } else {
+                failed = true
+            }
         }
         if failed { NSSound.beep() }
     }
@@ -169,7 +218,12 @@ final class OptimizationQueue {
     func remove(_ ids: Set<OptimizationJob.ID>) {
         for job in jobs where ids.contains(job.id) {
             job.cleanUp()
-            jobsByPath[job.url.path] = nil
+            // A converted or copied row is known under two paths: the file dropped and the file written.
+            let paths: [String?] = [job.url.path, job.sourcePath, job.originalURL?.path]
+            for path in paths.compactMap({ $0 }) {
+                jobsByPath[path] = nil
+                producedPaths.remove(path)
+            }
         }
         jobs.removeAll { ids.contains($0.id) }
         selection.subtract(ids)

@@ -46,7 +46,9 @@ struct SettingsView: View {
                     Section("Files") {
                         Toggle("Preserve file permissions, attributes and hard links", isOn: $settings.preservePermissions)
                         Toggle("Preserve creation and modification dates", isOn: $settings.preserveDates)
-                        Text("Originals go to the Trash so a file can be reverted. Preserving permissions rewrites the file in place instead of replacing it, which keeps ownership, extended attributes and hard links intact.")
+                        Text(settings.keepOriginalWhenConverting
+                             ? "Originals are being kept (Convert › Keep the original file), so results are saved as new files next to them and nothing goes to the Trash. Preserving permissions only matters when files are replaced in place."
+                             : "Originals go to the Trash so a file can be reverted; to keep them in place instead, turn on Keep the original file in the Convert tab. Preserving permissions rewrites the file in place instead of replacing it, which keeps ownership, extended attributes and hard links intact.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -119,7 +121,9 @@ struct SettingsView: View {
                     }
                     Section("Files") {
                         Toggle("Keep the original file", isOn: $settings.keepOriginalWhenConverting)
-                        Text("The converted file takes the original's name with the new extension, next to it. By default the original goes to the Trash so Revert to Original can bring it back; keeping it leaves both files in place.")
+                        Text(settings.keepOriginalWhenConverting
+                             ? "Nothing you drop is moved to the Trash or changed. A converted file is saved next to the original under the same name with the new extension. An image that is optimized without converting (an SVG, an animated GIF, or a file already in the chosen format) is saved next to it as “name optimized”. This also applies when the format is Keep Format."
+                             : "The converted file takes the original's name with the new extension, next to it, and the original goes to the Trash so Revert to Original can bring it back. Turn this on to leave every original where it is.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }

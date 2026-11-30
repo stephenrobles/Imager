@@ -20,7 +20,9 @@ struct DropZoneView: View {
             VStack(spacing: 8) {
                 Text("Drop images to shrink them")
                     .font(.title2.weight(.semibold))
-                Text("PNG, JPEG, GIF and SVG files, or whole folders. Each file is replaced with a smaller copy and the original goes to the Trash. Everything runs on this Mac.")
+                Text(settings.keepOriginalWhenConverting
+                     ? "PNG, JPEG, GIF and SVG files, or whole folders. A smaller copy is saved next to each file and the original stays where it is. Everything runs on this Mac."
+                     : "PNG, JPEG, GIF and SVG files, or whole folders. Each file is replaced with a smaller copy and the original goes to the Trash. Everything runs on this Mac.")
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)

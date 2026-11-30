@@ -25,6 +25,10 @@ for macOS 26 and later.
   accepted as well. The converted file takes the original's name with the new extension and the
   original goes to the Trash (or stays, with a switch); converted JPEGs and PNGs then go through the
   optimizers. Animated GIFs and SVGs are left in their own format.
+- **Keep the original file** (Settings › Convert) means nothing dropped is trashed or changed, in
+  any mode: converted files are written next to the original, and an image optimized without
+  converting is saved beside it as `<name> optimized.<ext>`. Files Imager wrote itself are then
+  shrunk in place without going through the Trash.
 - Everything runs on the Mac; nothing is uploaded.
 
 ## How it works

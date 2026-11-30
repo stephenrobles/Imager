@@ -107,31 +107,20 @@ nonisolated enum FileSaver {
         return (result as URL?) ?? url
     }
 
-    /// Puts a converted file next to the original under the original's name with the new
-    /// extension (a counter is added if that name is taken), then trashes the original unless asked
-    /// to keep it. Returns where the new file is and where the original went.
-    static func placeConverted(original url: URL, converted: TempFile, fileExtension: String, keepOriginal: Bool, preserveDates: Bool) throws -> Outcome {
+    /// Puts a converted file at `destination` (a free name the queue reserved next to the
+    /// original), then trashes the original unless asked to keep it. Returns where the new file is
+    /// and where the original went, if it went anywhere.
+    static func placeConverted(original url: URL, converted: TempFile, destination: URL, keepOriginal: Bool, preserveDates: Bool) throws -> Outcome {
         let fm = FileManager.default
         let folder = url.deletingLastPathComponent()
         guard fm.isWritableFile(atPath: folder.path) else { throw Failure.folderNotWritable }
-        let base = url.deletingPathExtension().lastPathComponent
-        var destination = folder.appending(path: "\(base).\(fileExtension)")
-        var counter = 2
-        while fm.fileExists(atPath: destination.path), destination.path != url.path {
-            destination = folder.appending(path: "\(base) \(counter).\(fileExtension)")
-            counter += 1
-        }
-        if preserveDates, let attributes = try? fm.attributesOfItem(atPath: url.path) {
-            var dates: [FileAttributeKey: Any] = [:]
-            if let created = attributes[.creationDate] { dates[.creationDate] = created }
-            if let modified = attributes[.modificationDate] { dates[.modificationDate] = modified }
-            try? fm.setAttributes(dates, ofItemAtPath: converted.url.path)
-        }
-        var revertURL: URL?
+        copyDates(from: url, to: converted.url, when: preserveDates)
         if destination.path == url.path {
-            // Same name and extension (a .jpg converted to JPEG): behave like an in-place replacement.
+            // Same name and extension (a mislabeled .jpg converted to JPEG): an in-place replacement.
+            // Only reachable when the original isn't being kept; see `OptimizationQueue.reserveDestination`.
             return try replace(original: url, with: converted, preservePermissions: false, preserveDates: preserveDates)
         }
+        var revertURL: URL?
         if !keepOriginal {
             revertURL = trash(url)
             if revertURL == nil {
@@ -151,14 +140,53 @@ nonisolated enum FileSaver {
         return Outcome(url: destination, revertURL: revertURL)
     }
 
+    /// Saves an optimized result as a new file at `destination`, leaving the original untouched.
+    /// Used when the original is being kept and the image wasn't converted.
+    static func writeCopy(of original: URL, optimized: TempFile, destination: URL, preserveDates: Bool) throws -> Outcome {
+        let fm = FileManager.default
+        guard fm.isWritableFile(atPath: destination.deletingLastPathComponent().path) else { throw Failure.folderNotWritable }
+        guard TempFile.size(of: optimized.url) == optimized.size, optimized.size >= 30 else { throw Failure.truncatedOutput }
+        copyDates(from: original, to: optimized.url, when: preserveDates)
+        do {
+            try fm.copyItem(at: optimized.url, to: destination)
+        } catch {
+            throw Failure.cannotReplace(error.localizedDescription)
+        }
+        removeStaleAttributes(destination)
+        return Outcome(url: destination, revertURL: nil)
+    }
+
+    /// Replaces a file Imager itself wrote earlier (a converted file or an optimized copy) with a
+    /// smaller version. Nothing goes to the Trash: the file being replaced is not anyone's original.
+    static func overwriteOwnFile(_ url: URL, with optimized: TempFile) throws -> Outcome {
+        let data: Data
+        do { data = try Data(contentsOf: optimized.url) } catch { throw Failure.cannotReplace(error.localizedDescription) }
+        guard data.count == optimized.size, data.count >= 30 else { throw Failure.truncatedOutput }
+        do {
+            try data.write(to: url, options: .atomic)
+        } catch {
+            throw Failure.cannotReplace(error.localizedDescription)
+        }
+        return Outcome(url: url, revertURL: nil)
+    }
+
+    private static func copyDates(from source: URL, to target: URL, when enabled: Bool) {
+        guard enabled, let attributes = try? FileManager.default.attributesOfItem(atPath: source.path) else { return }
+        var dates: [FileAttributeKey: Any] = [:]
+        if let created = attributes[.creationDate] { dates[.creationDate] = created }
+        if let modified = attributes[.modificationDate] { dates[.modificationDate] = modified }
+        try? FileManager.default.setAttributes(dates, ofItemAtPath: target.path)
+    }
+
     /// Undoes a conversion: removes the converted file and moves the original back to its path.
     static func revertConversion(converted: URL, original: URL, from revertURL: URL, expectedSize: Int) throws {
         let fm = FileManager.default
         guard TempFile.size(of: revertURL) == expectedSize else {
             throw Failure.cannotReplace("the saved original has changed")
         }
-        if fm.fileExists(atPath: original.path) {
-            try fm.removeItem(at: original)
+        // Never delete whatever now sits at the original's path; the user may have put it there.
+        guard !fm.fileExists(atPath: original.path) else {
+            throw Failure.cannotReplace("a file named \(original.lastPathComponent) is already there")
         }
         try fm.moveItem(at: revertURL, to: original)
         if converted.path != original.path { try? fm.removeItem(at: converted) }
