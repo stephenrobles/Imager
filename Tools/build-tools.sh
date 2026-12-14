@@ -4,7 +4,7 @@
 #
 # Usage:  Tools/build-tools.sh [tool …]
 #   With no arguments every tool is built. Otherwise only the named ones: optipng pngcrush
-#   zopflipng advpng pngquant mozjpeg jpegoptim gifsicle svgo avif.
+#   zopflipng advpng pngquant mozjpeg jpegoptim gifsicle svgo avif webp.
 #
 # Sources are fetched into build/tools/src (git tags and release tarballs pinned below) the
 # first time, and built in build/tools/work. Needs Xcode's clang, autoconf/automake (Homebrew)
@@ -292,9 +292,32 @@ build_avif() {
 }
 
 # ---------------------------------------------------------------------------------------------
+# webp-encode: libwebp, built with the same venv cmake as avif-encode. arm64 only, like the app.
+LIBWEBP_TAG=v1.6.0
+build_webp() {
+  log "Building webp-encode (libwebp $LIBWEBP_TAG)"
+  fetch_git libwebp https://github.com/webmproject/libwebp "$LIBWEBP_TAG"
+  local venv="$ROOT/build/tools/venv"
+  [[ -x "$venv/bin/cmake" ]] || { python3 -m venv "$venv" && "$venv/bin/pip" install -q cmake ninja; }
+  export PATH="$venv/bin:$PATH"
+  local prefix="$WORK/prefix-webp"
+  rm -rf "$WORK/libwebp" "$prefix"
+  cmake -S "$SRC/libwebp" -B "$WORK/libwebp" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 \
+    -DCMAKE_OSX_DEPLOYMENT_TARGET=$MIN_MACOS -DBUILD_SHARED_LIBS=OFF -DWEBP_BUILD_ANIM_UTILS=OFF \
+    -DWEBP_BUILD_CWEBP=OFF -DWEBP_BUILD_DWEBP=OFF -DWEBP_BUILD_GIF2WEBP=OFF -DWEBP_BUILD_IMG2WEBP=OFF \
+    -DWEBP_BUILD_VWEBP=OFF -DWEBP_BUILD_WEBPINFO=OFF -DWEBP_BUILD_WEBPMUX=OFF -DWEBP_BUILD_EXTRAS=OFF \
+    -DCMAKE_INSTALL_PREFIX="$prefix" > /dev/null
+  cmake --build "$WORK/libwebp" -j"$JOBS" > /dev/null
+  cmake --install "$WORK/libwebp" > /dev/null
+  clang -O2 -arch arm64 -mmacosx-version-min=$MIN_MACOS -I"$prefix/include" -o "$WORK/webp-encode" \
+    "$ROOT/Tools/webp-encode/main.c" "$prefix/lib/libwebp.a" "$prefix/lib/libsharpyuv.a" -lm -lpthread -Wl,-dead_strip
+  install_bin "$WORK/webp-encode" webp-encode
+}
+
+# ---------------------------------------------------------------------------------------------
 fetch_all
 tools=("$@")
-[[ ${#tools} -eq 0 ]] && tools=(optipng pngcrush zopflipng advpng pngquant mozjpeg jpegoptim gifsicle svgo avif)
+[[ ${#tools} -eq 0 ]] && tools=(optipng pngcrush zopflipng advpng pngquant mozjpeg jpegoptim gifsicle svgo avif webp)
 for tool in "${tools[@]}"; do
   "build_$tool"
 done
