@@ -17,6 +17,7 @@
 		000000000000000210000006 /* pngcrush in Embed Helpers */ = {isa = PBXBuildFile; fileRef = 000000000000000200000006 /* pngcrush */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		000000000000000210000007 /* pngquant in Embed Helpers */ = {isa = PBXBuildFile; fileRef = 000000000000000200000007 /* pngquant */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		000000000000000210000008 /* zopflipng in Embed Helpers */ = {isa = PBXBuildFile; fileRef = 000000000000000200000008 /* zopflipng */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		000000000000000210000009 /* webp-encode in Embed Helpers */ = {isa = PBXBuildFile; fileRef = 000000000000000200000009 /* webp-encode */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -34,6 +35,7 @@
 				000000000000000210000006 /* pngcrush in Embed Helpers */,
 				000000000000000210000007 /* pngquant in Embed Helpers */,
 				000000000000000210000008 /* zopflipng in Embed Helpers */,
+				000000000000000210000009 /* webp-encode in Embed Helpers */,
 			);
 			name = "Embed Helpers";
 		};
@@ -50,6 +52,7 @@
 		000000000000000200000006 /* pngcrush */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.executable"; path = pngcrush; sourceTree = "<group>"; };
 		000000000000000200000007 /* pngquant */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.executable"; path = pngquant; sourceTree = "<group>"; };
 		000000000000000200000008 /* zopflipng */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.executable"; path = zopflipng; sourceTree = "<group>"; };
+		000000000000000200000009 /* webp-encode */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.executable"; path = "webp-encode"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -112,6 +115,7 @@
 				000000000000000200000006 /* pngcrush */,
 				000000000000000200000007 /* pngquant */,
 				000000000000000200000008 /* zopflipng */,
+				000000000000000200000009 /* webp-encode */,
 			);
 			path = Helpers;
 			sourceTree = "<group>";

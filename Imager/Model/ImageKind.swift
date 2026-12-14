@@ -76,9 +76,10 @@ nonisolated enum ImageKind: String, CaseIterable, Sendable {
     }
 }
 
-/// What dropped images are converted to before optimizing. ImageIO on macOS 26 encodes all of these.
+/// What dropped images are converted to before optimizing. ImageIO on macOS 26 encodes HEIC, JPEG and
+/// PNG; AVIF and WebP go through the bundled `avif-encode` and `webp-encode` helpers.
 nonisolated enum ConvertFormat: String, CaseIterable, Codable, Sendable {
-    case keep, avif, heic, jpeg, png
+    case keep, avif, heic, jpeg, png, webp
 
     var title: String {
         switch self {
@@ -87,6 +88,7 @@ nonisolated enum ConvertFormat: String, CaseIterable, Codable, Sendable {
         case .heic: "HEIC"
         case .jpeg: "JPEG"
         case .png: "PNG"
+        case .webp: "WebP"
         }
     }
 
@@ -97,6 +99,7 @@ nonisolated enum ConvertFormat: String, CaseIterable, Codable, Sendable {
         case .heic: .heic
         case .jpeg: .jpeg
         case .png: .png
+        case .webp: .webp
         }
     }
 
@@ -107,6 +110,7 @@ nonisolated enum ConvertFormat: String, CaseIterable, Codable, Sendable {
         case .heic: "heic"
         case .jpeg: "jpg"
         case .png: "png"
+        case .webp: "webp"
         }
     }
 
@@ -117,8 +121,9 @@ nonisolated enum ConvertFormat: String, CaseIterable, Codable, Sendable {
         case .heic: "public.heic"
         case .jpeg: "public.jpeg"
         case .png: "public.png"
+        case .webp: "org.webmproject.webp"
         }
     }
 
-    var isLossy: Bool { self == .avif || self == .heic || self == .jpeg }
+    var isLossy: Bool { self == .avif || self == .heic || self == .jpeg || self == .webp }
 }

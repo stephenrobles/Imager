@@ -10,13 +10,15 @@ struct SettingsView: View {
     private var convertDescription: String {
         switch settings.convertFormat {
         case .keep:
-            "Images are optimized in their own format. Pick a format to re-encode every dropped image first: AVIF gives the smallest files and is supported by every current browser and by macOS 26; HEIC is Apple's format for photos; JPEG and PNG are converted and then run through the usual optimizers."
+            "Images are optimized in their own format. Pick a format to re-encode every dropped image first: AVIF gives the smallest files and is supported by every current browser and by macOS 26; WebP is a little larger but opens almost everywhere, including older browsers and many web tools; HEIC is Apple's format for photos; JPEG and PNG are converted and then run through the usual optimizers."
         case .avif:
             "Every dropped PNG, JPEG, GIF, HEIC, WebP, TIFF or BMP is re-encoded as AVIF at this quality using the encoder built into macOS. 80% looks like the original on most photos at a fraction of the size. Animated GIFs and SVGs are left in their own format and optimized instead."
         case .heic:
             "Every dropped raster image is re-encoded as HEIC at this quality using the encoder built into macOS. Animated GIFs and SVGs are left in their own format and optimized instead."
         case .jpeg:
             "Every dropped raster image is re-encoded as JPEG at this quality, then run through jpegoptim and MozJPEG. Transparency is flattened. Animated GIFs and SVGs are left in their own format."
+        case .webp:
+            "Every dropped PNG, JPEG, GIF, HEIC, AVIF, TIFF or BMP is re-encoded as WebP at this quality using the bundled libwebp encoder, with transparency kept. Files come out a little larger than AVIF at the same look but open in more places. Metadata is not carried over. Animated GIFs and SVGs are left in their own format and optimized instead."
         case .png:
             "Every dropped raster image is re-encoded as PNG (lossless), then run through the PNG optimizers. Photos usually get larger this way; this is for turning HEIC, WebP or JPEG files into PNGs when you need them. Animated GIFs and SVGs are left in their own format."
         }
