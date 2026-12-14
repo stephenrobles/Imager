@@ -31,7 +31,7 @@ export CC=clang CXX=clang++
 
 # Pinned versions.
 GIFSICLE_TAG=v1.96
-JPEGOPTIM_REF=master            # 1.5.7 development; the last tagged release lacks fixes we want
+JPEGOPTIM_REF=main              # 1.5.7 development; the last tagged release lacks fixes we want (upstream renamed master to main)
 PNGQUANT_TAG=2.18.0             # the last C version (3.x is Rust)
 LIBIMAGEQUANT_TAG=2.18.0        # the C library pngquant 2.x needs
 ADVANCECOMP_TAG=v2.6
